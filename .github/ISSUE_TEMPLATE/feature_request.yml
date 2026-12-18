@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest an improvement.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please check ROADMAP.md first. Version 1 deliberately has no online database,
+        accounts, mobile app, AI features, firmware flashing or Home Assistant
+        integration, and the tool must stay read-only and need no admin rights.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea

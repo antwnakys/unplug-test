@@ -1,0 +1,45 @@
+name: Bug report
+description: Something did not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Privacy:** please do not paste your real IP addresses, MAC addresses or
+        device names. Replace them with made-up ones. Do not attach your full HTML
+        report or your `.unplug-test/state.json` file.
+        **Security problems:** please use private reporting instead (see SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you run, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      placeholder: unplug-test run
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS, Windows, Linux, Other]
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      placeholder: "output of: python3 --version"
+  - type: input
+    id: version
+    attributes:
+      label: unplug-test version
+      placeholder: "output of: unplug-test --version"
+  - type: textarea
+    id: output
+    attributes:
+      label: Terminal output (with private details replaced)
+      render: text
