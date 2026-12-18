@@ -14,12 +14,15 @@ from pathlib import Path
 
 from unplug_test import __version__
 from unplug_test.demo import demo_run
+from unplug_test import netinfo
 from unplug_test.flow import Flow, StopTest
 from unplug_test.models import TestRun
 from unplug_test.network import SimulatedNetwork
 from unplug_test.outputs import write_reports
 from unplug_test.prompts import ConsolePrompter, Prompter
 from unplug_test.report_text import render_summary
+from unplug_test.sanitize import clean_text
+from unplug_test.scan import ScanTools, scan
 from unplug_test.state import DEFAULT_STATE, DEMO_STATE, Progress, StateError, Step, load
 
 
@@ -123,6 +126,45 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_scan(args: argparse.Namespace) -> int:
+    return run_scan_command(args, ConsolePrompter())
+
+
+def run_scan_command(
+    args: argparse.Namespace,
+    ui: Prompter,
+    own_ip_fn=netinfo.local_ip,
+    tools: ScanTools | None = None,
+) -> int:
+    """Show the range, ask for confirmation, scan, list devices. Saves nothing."""
+    try:
+        own_ip = own_ip_fn()
+        scan_range = args.range or netinfo.propose_range(own_ip)
+        network = netinfo.validate_range(scan_range, own_ip)
+    except netinfo.RangeError as error:
+        ui.say(f"Cannot scan: {error}")
+        return 1
+    ui.say(f"This computer: {own_ip}")
+    ui.say(f"Range to scan: {network} ({network.num_addresses} addresses, your private home network)")
+    ui.say("What happens: a short, read-only connection attempt to each address, plus")
+    ui.say("standard name questions (mDNS, SSDP, reverse DNS). No logins, no changes.")
+    try:
+        reply = ui.ask("Scan this range? [y/N]").strip().lower()
+    except (KeyboardInterrupt, EOFError):
+        reply = ""
+    if reply not in ("y", "yes"):
+        ui.say("Nothing scanned.")
+        return 0
+    devices = scan(network, own_ip, tools, say=ui.say)
+    ui.say(f"\nFound {len(devices)} devices:\n")
+    ui.say(f"  {'IP ADDRESS':<16} {'MAC ADDRESS':<18} NAME")
+    for d in devices:
+        note = "  (private MAC: often a phone or laptop)" if netinfo.is_randomized_mac(d.mac) else ""
+        ui.say(f"  {d.ip:<16} {d.mac or '?':<18} {clean_text(d.hostname) or '-'}{note}")
+    ui.say("\nQuiet devices may be missing: some only answer when they are in use.")
+    return 0
+
+
 def cmd_not_ready(args: argparse.Namespace) -> int:
     print(f"`unplug-test {args.command}` is not built yet. Try `unplug-test demo`.")
     return 2
@@ -152,11 +194,13 @@ def build_parser() -> argparse.ArgumentParser:
     report.add_argument("--open", action="store_true", help="open the report in your browser")
     report.set_defaults(func=cmd_report)
 
-    for name, help_text in (
-        ("scan", "find devices on your local network (coming soon)"),
-        ("run", "run the full internet-outage test (coming soon)"),
-    ):
-        sub.add_parser(name, help=help_text).set_defaults(func=cmd_not_ready)
+    scan_p = sub.add_parser("scan", help="find devices on your local network (read-only)")
+    scan_p.add_argument("--range", default="",
+                        help="private range to scan, e.g. 192.168.1.0/24 (default: your /24)")
+    scan_p.set_defaults(func=cmd_scan)
+
+    sub.add_parser("run", help="run the full internet-outage test (coming soon)").set_defaults(
+        func=cmd_not_ready)
     return parser
 
 

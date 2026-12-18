@@ -35,7 +35,7 @@ def test_terminal_output_is_ascii(tmp_path, capsys):
 
 
 def test_unbuilt_commands_say_so(capsys):
-    assert main(["scan"]) == 2
+    assert main(["run"]) == 2
     assert "not built yet" in capsys.readouterr().out
 
 
