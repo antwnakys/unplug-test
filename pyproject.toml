@@ -12,6 +12,10 @@ license = "MIT"
 # No runtime dependencies on purpose: everything uses Python's standard library.
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/antwnakys/unplug-test"
+Issues = "https://github.com/antwnakys/unplug-test/issues"
+
 [project.optional-dependencies]
 dev = ["pytest>=7"]
 
