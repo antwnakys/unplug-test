@@ -31,6 +31,9 @@ BEFORE YOU START - please read
    monitoring, and internet phone lines (VoIP), which can mean no emergency
    calls. Pick a time when that is acceptable, and keep a mobile phone at hand.
  * This tool only reads. It never logs in to, changes or attacks any device.
+ * To check whether the internet is up, it briefly connects to 1.1.1.1,
+   8.8.8.8 and 9.9.9.9 (public DNS services) and sends no data. Nothing else
+   ever leaves your network: no telemetry, no uploads.
 """
 
 

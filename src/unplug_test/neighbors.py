@@ -94,7 +94,7 @@ def parse_windows_arp(text: str) -> dict[str, str]:
     return _collect(m.groups() for m in map(pattern.match, text.splitlines()) if m)
 
 
-def _run(command: list[str]) -> str:
+def run_command(command: list[str]) -> str:
     """Run a read-only system command safely: no shell, short timeout, any output encoding."""
     executable = shutil.which(command[0]) or next(
         (p for p in (f"/usr/sbin/{command[0]}", f"/sbin/{command[0]}") if shutil.which(p)), None
@@ -121,8 +121,8 @@ def read_neighbor_table(platform: str = sys.platform) -> dict[str, str]:
                 return table
         except OSError:
             pass
-        return parse_ip_neigh(_run(["ip", "neigh"]))
+        return parse_ip_neigh(run_command(["ip", "neigh"]))
     if platform == "win32":
-        return parse_windows_arp(_run(["arp", "-a"]))
+        return parse_windows_arp(run_command(["arp", "-a"]))
     # macOS and other BSD-style systems. -n: show numbers, no name lookups.
-    return parse_bsd_arp(_run(["arp", "-an"]))
+    return parse_bsd_arp(run_command(["arp", "-an"]))

@@ -14,12 +14,14 @@ tests can drive it end to end.
 
 from __future__ import annotations
 
+import ipaddress
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
 from unplug_test import guidance
 from unplug_test.models import Answer, Device, DeviceType
+from unplug_test.netinfo import RangeError, is_randomized_mac
 from unplug_test.network import Network
 from unplug_test.outputs import write_reports
 from unplug_test.prompts import Prompter
@@ -126,13 +128,51 @@ class Flow:
         if not self.yes_no("Have you read this, and do you want to continue?", default=True):
             raise StopTest
         scan_range = self.net.propose_range()
-        self.ui.say(f"\nSTEP 1 - SCAN\nI will look for devices in {scan_range}.")
-        self.ui.say("This is a private range: only your own home network is scanned.")
-        if not self.yes_no("Scan this range?", default=True):
-            raise StopTest
+        self.ui.say("\nSTEP 1 - SCAN")
+        while True:
+            self.ui.say(f"I will look for devices in {scan_range}, your private home network.")
+            reply = self.ui.ask("Scan this range? [Y/n, or type a different range]").strip()
+            if reply.lower() in ("", "y", "yes"):
+                break
+            if reply.lower() in ("n", "no"):
+                raise StopTest
+            try:
+                scan_range = self.net.check_range(reply)
+            except RangeError as error:
+                self.ui.say(f"Cannot use that range: {error}")
         self.p.scan_range = scan_range
         self.p.run.devices = self.net.discover(scan_range)
         self.ui.say(f"Found {len(self.p.run.devices)} devices.")
+        self.add_missing_devices()
+
+    def add_missing_devices(self) -> None:
+        """Let the user add devices the scan missed, by IP address."""
+        network = ipaddress.ip_network(self.p.scan_range, strict=False)
+        devices = self.p.run.devices
+        while True:
+            reply = self.ui.ask(
+                "Missing a device? Type its IP address (shown in its app or your router), "
+                "or press Enter to continue:"
+            ).strip()
+            if not reply:
+                return
+            try:
+                ip = ipaddress.ip_address(reply)
+            except ValueError:
+                self.ui.say(f"'{clean_text(reply)}' is not an IP address, e.g. 192.168.1.42.")
+                continue
+            if ip not in network:
+                self.ui.say(f"{ip} is not in the scanned range {network}.")
+                continue
+            if any(d.ip == str(ip) for d in devices):
+                self.ui.say(f"{ip} is already in the list.")
+                continue
+            used = {d.id for d in devices}
+            number = len(devices) + 1
+            while f"d{number:02d}" in used:
+                number += 1
+            devices.append(Device(id=f"d{number:02d}", ip=str(ip)))
+            self.ui.say(f"Added {ip}.")
 
     def step_configure(self) -> None:
         devices = self.p.run.devices
@@ -143,6 +183,11 @@ class Flow:
                 continue
             seen_as = clean_text(device.hostname) or "no name"
             self.ui.say(f"\nDevice {number} of {len(devices)}: {device.ip} (network name: {seen_as})")
+            is_router = bool(device.ip) and device.ip == self.net.gateway_ip()
+            if is_router:
+                self.ui.say("  This is your ROUTER. It is usually left out: it is the box you unplug.")
+            elif not self.net.simulated and is_randomized_mac(device.mac):
+                self.ui.say("  It uses a private (randomized) MAC address: often a phone or laptop.")
             suggestion = clean_text(device.hostname) or f"Device {number}"
             device.name = clean_text(self.ui.ask(f"  Name [{suggestion}]:")) or suggestion
             device.device_type = self.ask_type()
@@ -150,7 +195,7 @@ class Flow:
                 device.excluded = True
                 self.ui.say("  Safety-critical device: excluded from the test, for your safety.")
             else:
-                default = device.device_type is not DeviceType.COMPUTER
+                default = device.device_type is not DeviceType.COMPUTER and not is_router
                 device.excluded = not self.yes_no("  Include it in the test?", default=default)
             device.reviewed = True
             self.save()

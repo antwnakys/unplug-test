@@ -34,9 +34,11 @@ def test_terminal_output_is_ascii(tmp_path, capsys):
     summary.encode("ascii")  # raises if a non-ASCII character sneaked in
 
 
-def test_unbuilt_commands_say_so(capsys):
-    assert main(["run"]) == 2
-    assert "not built yet" in capsys.readouterr().out
+def test_every_command_exists():
+    from unplug_test.cli import build_parser
+
+    for command in ("demo", "scan", "run", "report"):
+        assert build_parser().parse_args([command]).command == command
 
 
 # ---- interactive demo, resume prompts and the report command (Milestone 2)
@@ -53,7 +55,7 @@ def demo_args(tmp_path, fresh=False):
 
 
 def test_interactive_demo_stops_and_resumes(tmp_path):
-    ui = ScriptedPrompter(["", "", "My bridge"])  # then the script ends, like Ctrl-D
+    ui = ScriptedPrompter(["", "", "", "My bridge"])  # then the script ends, like Ctrl-D
     assert run_demo_interactive(demo_args(tmp_path), ui) == 130
     assert "progress is saved" in ui.text
     assert load(tmp_path / "s.json").step is Step.SCANNED
@@ -72,7 +74,7 @@ def test_interactive_demo_reports_damaged_state(tmp_path):
 
 
 def test_report_command_marks_unfinished_tests(tmp_path, capsys):
-    run_demo_interactive(demo_args(tmp_path), ScriptedPrompter(["", ""]))
+    run_demo_interactive(demo_args(tmp_path), ScriptedPrompter(["", "", ""]))
     assert main(["report", "--state", str(tmp_path / "s.json"), "--out", str(tmp_path)]) == 0
     assert "not finished" in capsys.readouterr().out
     page = (tmp_path / "unplug-report-demo.html").read_text(encoding="utf-8")

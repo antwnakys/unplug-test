@@ -15,6 +15,7 @@ from typing import Protocol
 
 from unplug_test.demo import demo_run
 from unplug_test.models import Device, TestRun
+from unplug_test.netinfo import RangeError
 
 
 class Network(Protocol):
@@ -22,6 +23,12 @@ class Network(Protocol):
 
     def propose_range(self) -> str:
         """The private address range we would like to scan, e.g. '192.168.1.0/24'."""
+
+    def check_range(self, scan_range: str) -> str:
+        """Return the normalized range if allowed, else raise netinfo.RangeError."""
+
+    def gateway_ip(self) -> str | None:
+        """The router's address, if known."""
 
     def discover(self, scan_range: str) -> list[Device]:
         """Find devices. Returns them with only ip, mac and hostname filled in."""
@@ -43,9 +50,18 @@ class SimulatedNetwork:
         self.home = home or demo_run()
         self.internet = True  # flipped by the demo, or directly by tests
         self.lan = True
+        self.gateway: str | None = None
 
     def propose_range(self) -> str:
         return "192.168.1.0/24"
+
+    def check_range(self, scan_range: str) -> str:
+        if scan_range.strip() != self.propose_range():
+            raise RangeError("The simulated home only has 192.168.1.0/24.")
+        return scan_range.strip()
+
+    def gateway_ip(self) -> str | None:
+        return self.gateway
 
     def discover(self, scan_range: str) -> list[Device]:
         # Return NEW Device objects with only what a scan could really see:

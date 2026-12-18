@@ -17,9 +17,11 @@ from unplug_test.demo import demo_run
 from unplug_test import netinfo
 from unplug_test.flow import Flow, StopTest
 from unplug_test.models import TestRun
+from unplug_test.netinfo import RangeError
 from unplug_test.network import SimulatedNetwork
 from unplug_test.outputs import write_reports
 from unplug_test.prompts import ConsolePrompter, Prompter
+from unplug_test.realnet import RealNetwork
 from unplug_test.report_text import render_summary
 from unplug_test.sanitize import clean_text
 from unplug_test.scan import ScanTools, scan
@@ -72,13 +74,37 @@ def _no(ui: Prompter, question: str) -> bool:
     return ui.ask(question).strip().lower() in ("n", "no")
 
 
+def drive(ui: Prompter, state_path: Path, simulated: bool, fresh: bool, build_flow) -> int:
+    """Shared by `run` and `demo --interactive`: load or start, run, handle stops."""
+    progress = None
+    try:
+        progress = start_or_resume(state_path, simulated=simulated, ui=ui, fresh=fresh)
+        if progress is None:
+            return 0
+        build_flow(progress).run()
+        return 0
+    except StateError as error:
+        ui.say(f"Could not read the saved test: {error}")
+        ui.say("Use --fresh to start a new one (the old file will be overwritten).")
+        return 1
+    except RangeError as error:
+        ui.say(f"Cannot start: {error}")
+        return 1
+    except (StopTest, KeyboardInterrupt, EOFError):
+        ui.say(f"\nStopped. Your progress is saved in {state_path}.")
+        ui.say("Run the same command again to continue where you left off.")
+        maybe_unplugged = progress is not None and progress.step.at_least(
+            Step.BASELINE_DONE) and not progress.step.at_least(Step.RECONNECTED)
+        if maybe_unplugged and not simulated:
+            ui.say("IMPORTANT: if your internet is still unplugged, plug it back in now.")
+        return 130
+
+
 def run_demo_interactive(args: argparse.Namespace, ui: Prompter) -> int:
     state_path = Path(args.state) if args.state else DEMO_STATE
     ui.say("*** SIMULATED DEMO - no real network is scanned, nothing needs unplugging ***\n")
-    try:
-        progress = start_or_resume(state_path, simulated=True, ui=ui, fresh=args.fresh)
-        if progress is None:
-            return 0
+
+    def build_flow(progress: Progress) -> Flow:
         net = SimulatedNetwork()
         # On resume between "unplugged" and "reconnected", the fake internet is down.
         net.internet = not (progress.step.at_least(Step.UNPLUGGED)
@@ -90,19 +116,25 @@ def run_demo_interactive(args: argparse.Namespace, ui: Prompter) -> int:
         def reconnect() -> None:
             net.internet = True
 
-        flow = Flow(progress, state_path, net, ui, out_dir=Path(args.out),
+        return Flow(progress, state_path, net, ui, out_dir=Path(args.out),
                     report_suffix="-demo", on_unplugged=unplug,
                     on_reconnected=reconnect, hint=net.hint)
-        flow.run()
-        return 0
-    except StateError as error:
-        ui.say(f"Could not read the saved test: {error}")
-        ui.say("Use --fresh to start a new one (the old file will be overwritten).")
-        return 1
-    except (StopTest, KeyboardInterrupt, EOFError):
-        ui.say(f"\nStopped. Your progress is saved in {state_path}.")
-        ui.say("Run the same command again to continue where you left off.")
-        return 130
+
+    return drive(ui, state_path, simulated=True, fresh=args.fresh, build_flow=build_flow)
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    return run_real(args, ConsolePrompter())
+
+
+def run_real(args: argparse.Namespace, ui: Prompter, network_factory=RealNetwork) -> int:
+    state_path = Path(args.state)
+
+    def build_flow(progress: Progress) -> Flow:
+        net = network_factory(say=ui.say)  # raises RangeError if not on a network
+        return Flow(progress, state_path, net, ui, out_dir=Path(args.out))
+
+    return drive(ui, state_path, simulated=False, fresh=args.fresh, build_flow=build_flow)
 
 
 def cmd_report(args: argparse.Namespace) -> int:
@@ -165,11 +197,6 @@ def run_scan_command(
     return 0
 
 
-def cmd_not_ready(args: argparse.Namespace) -> int:
-    print(f"`unplug-test {args.command}` is not built yet. Try `unplug-test demo`.")
-    return 2
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="unplug-test",
@@ -199,8 +226,12 @@ def build_parser() -> argparse.ArgumentParser:
                         help="private range to scan, e.g. 192.168.1.0/24 (default: your /24)")
     scan_p.set_defaults(func=cmd_scan)
 
-    sub.add_parser("run", help="run the full internet-outage test (coming soon)").set_defaults(
-        func=cmd_not_ready)
+    run_p = sub.add_parser("run", help="run the full internet-outage test on your home")
+    run_p.add_argument("--out", default=".", help="folder for the report files (default: here)")
+    run_p.add_argument("--state", default=str(DEFAULT_STATE),
+                       help=f"progress file (default: {DEFAULT_STATE})")
+    run_p.add_argument("--fresh", action="store_true", help="ignore saved progress, start over")
+    run_p.set_defaults(func=cmd_run)
     return parser
 
 

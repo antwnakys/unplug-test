@@ -24,7 +24,7 @@ def tiny_home():
     ])
 
 
-START = ["", ""]  # read the warning: yes; scan range: yes
+START = ["", "", ""]  # read the warning: yes; scan range: yes; no device to add
 CONFIGURE = [
     "Kitchen plug", PLUG, "",  # name, type, include (default yes)
     "", SPEAKER, "",  # accept suggested name
@@ -195,3 +195,37 @@ def test_user_can_decline_scan(tmp_path):
     with pytest.raises(StopTest):
         flow.run()
     assert not (tmp_path / "state.json").exists()  # nothing scanned, nothing saved
+
+
+# ---- Milestone 4: range change, adding devices, the router
+
+
+def test_user_can_type_a_different_range(tmp_path):
+    flow, ui, _ = make_flow(tmp_path, ["", "8.8.8.0/24", "", ""])
+    with pytest.raises(ScriptEnded):
+        flow.run()
+    assert "Cannot use that range" in ui.text
+    assert flow.p.scan_range == "192.168.1.0/24"
+
+
+def test_user_can_add_a_missed_device(tmp_path):
+    answers = ["", "", "hello", "10.0.0.5", "192.168.1.10", "192.168.1.99", ""]
+    flow, ui, _ = make_flow(tmp_path, answers)
+    with pytest.raises(ScriptEnded):
+        flow.run()
+    assert "not an IP address" in ui.text
+    assert "not in the scanned range" in ui.text
+    assert "already in the list" in ui.text
+    added = flow.p.run.devices[-1]
+    assert added.ip == "192.168.1.99" and added.id not in [d.id for d in flow.p.run.devices[:-1]]
+    assert st.load(tmp_path / "state.json").step is Step.SCANNED
+
+
+def test_router_is_excluded_by_default(tmp_path):
+    net = SimulatedNetwork(home=tiny_home())
+    net.gateway = "192.168.1.10"  # pretend device "a" is the router
+    flow, ui, _ = make_flow(tmp_path, START + ["", PLUG, ""], net=net)
+    with pytest.raises(ScriptEnded):
+        flow.run()
+    assert "This is your ROUTER" in ui.text
+    assert flow.p.run.devices[0].excluded

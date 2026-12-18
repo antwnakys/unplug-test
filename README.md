@@ -1,6 +1,6 @@
 # unplug-test
 
-> Work in progress. `demo`, `report` and `scan` work; `run` is not built yet.
+> Work in progress. All four commands work; documentation is being finished.
 
 Find out which of your smart home devices keep working when the internet - and so the vendor's cloud - goes down.
 
@@ -37,3 +37,14 @@ unplug-test scan
 It shows your range (for example `192.168.1.0/24`) and asks before scanning.
 It only scans private home ranges that contain your own computer, at most 1024
 addresses, and needs no admin rights.
+
+## Run the real test
+
+Read the safety notes the tool shows first. Then:
+
+```bash
+unplug-test run
+```
+
+It guides you through all 7 steps and saves after every answer. Press Ctrl-C at
+any time; run the same command again to continue.

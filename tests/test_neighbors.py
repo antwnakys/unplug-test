@@ -44,7 +44,7 @@ def test_garbage_input_gives_empty_table():
 
 def test_platform_dispatch(monkeypatch):
     calls = []
-    monkeypatch.setattr(neighbors, "_run", lambda cmd: calls.append(cmd) or "")
+    monkeypatch.setattr(neighbors, "run_command", lambda cmd: calls.append(cmd) or "")
     neighbors.read_neighbor_table("win32")
     neighbors.read_neighbor_table("darwin")
     assert calls == [["arp", "-a"], ["arp", "-an"]]
