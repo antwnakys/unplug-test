@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+.pytest_cache/
+build/
+dist/
+# Reports and saved test state contain your own network details: never commit them.
+unplug-report*.html
+unplug-card*.svg
+.unplug-test/
