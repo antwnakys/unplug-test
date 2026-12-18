@@ -102,6 +102,7 @@ class Device:
     name: str = ""  # chosen by the user: personal, never on the card
     device_type: DeviceType = DeviceType.OTHER
     excluded: bool = False  # the user chose not to test it
+    reviewed: bool = False  # the user has named/typed it (used to resume step 2)
     baseline: PhaseResult = field(default_factory=PhaseResult)
     offline: PhaseResult = field(default_factory=PhaseResult)
 

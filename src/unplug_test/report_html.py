@@ -167,7 +167,9 @@ def _device_row(device: Device) -> str:
     )
 
 
-def render_report(run: TestRun, card: ShareCard, generated_at: str) -> str:
+def render_report(
+    run: TestRun, card: ShareCard, generated_at: str, complete: bool = True
+) -> str:
     s = score(run.devices)
     order = [Verdict.SURVIVES, Verdict.PARTIAL, Verdict.FAILS, Verdict.UNKNOWN]
     tested = sorted(
@@ -185,6 +187,11 @@ def render_report(run: TestRun, card: ShareCard, generated_at: str) -> str:
         body.append(
             '<div class="banner sim">SIMULATED RESULTS: this is the built-in demo home. '
             "No real devices were scanned or tested.</div>"
+        )
+    if not complete:
+        body.append(
+            '<div class="banner sim">INCOMPLETE TEST: some steps were not finished, so '
+            "some devices are UNKNOWN.</div>"
         )
     body.append(
         '<div class="banner private">This full report is PRIVATE: it contains your '
